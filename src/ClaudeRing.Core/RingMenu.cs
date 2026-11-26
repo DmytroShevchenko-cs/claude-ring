@@ -24,6 +24,8 @@ public sealed class RingMenu(IChatSource source, MenuBuilder builder)
     // Pages opened from the root; the top one is shown. Empty means the root page.
     private readonly Stack<MenuPage> _pages = new();
     private IReadOnlyList<ChatContext> _chats = [];
+    // Session of the chat whose pages are open. Null at the root.
+    private string? _openChat;
     private int _page;
 
     public int SlotCount => builder.SlotCount;
@@ -58,7 +60,8 @@ public sealed class RingMenu(IChatSource source, MenuBuilder builder)
             var changed = loaded != null && !SameChats(_chats, loaded);
             if (loaded != null) _chats = loaded;
             LastLoadError = error;
-            if (toRoot) ToRoot();
+            // The pages of a closed chat must not stay on the ring.
+            if (toRoot || (_openChat != null && _chats.All(c => c.Tab.SessionId != _openChat))) ToRoot();
             return changed;
         }
     }
@@ -101,7 +104,7 @@ public sealed class RingMenu(IChatSource source, MenuBuilder builder)
         var perPage = PerPage();
         var page = CurrentPage();
         var pageChats = _chats.Skip(page * perPage).Take(perPage)
-            .Select(c => (Slot?)new Slot(c.Label.Length > 0 ? c.Label : builder.Strings.NewChat, () => Push(builder.ChatPage(c)))).ToList();
+            .Select(c => (Slot?)new Slot(c.Label.Length > 0 ? c.Label : builder.Strings.NewChat, () => OpenChat(c))).ToList();
         if (_chats.Count > N)
         {
             while (pageChats.Count < N - 1) pageChats.Add(null);
@@ -130,6 +133,12 @@ public sealed class RingMenu(IChatSource source, MenuBuilder builder)
     private ClickResult Open(MenuItem item) =>
         item.Submenu != null ? Push(item.Submenu) : new ClickResult(item.Action, false);
 
+    private ClickResult OpenChat(ChatContext chat)
+    {
+        _openChat = chat.Tab.SessionId;
+        return Push(builder.ChatPage(chat));
+    }
+
     private ClickResult Push(MenuPage page)
     {
         _pages.Push(page);
@@ -139,12 +148,14 @@ public sealed class RingMenu(IChatSource source, MenuBuilder builder)
     private ClickResult Pop()
     {
         _pages.TryPop(out _);
+        if (_pages.Count == 0) _openChat = null;
         return new ClickResult(null, true);
     }
 
     private void ToRoot()
     {
         _pages.Clear();
+        _openChat = null;
         _page = 0;
     }
 }

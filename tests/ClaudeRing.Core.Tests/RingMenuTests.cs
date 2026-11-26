@@ -533,11 +533,26 @@ public class RingMenuTests
         menu.Reset();
         menu.Click(0);
 
-        source.Chats = [Chat("A-2")];
+        source.Chats = [source.Chats[0], Chat("A-2")];
         menu.Update();
 
         Assert.Equal("VS Code", Labels(menu)[0]);
         menu.Click(7);
+        Assert.Equal(["A-1", "A-2"], Labels(menu).Take(2));
+    }
+
+    [Fact]
+    public void Update_goes_to_root_when_the_open_chat_is_closed()
+    {
+        var source = new ChangingSource(Chat("A-1"), Chat("A-2"));
+        var menu = Create(source, Config());
+        menu.Reset();
+        menu.Click(0);
+        menu.Click(2);
+
+        source.Chats = [source.Chats[1]];
+
+        Assert.True(menu.Update());
         Assert.Equal("A-2", Labels(menu)[0]);
     }
 
