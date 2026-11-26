@@ -4,9 +4,9 @@ namespace Loupedeck.ClaudeRingPlugin
     using System.IO;
     using System.Threading;
 
-    // Watches the config file. Calls onChanged once the file has been quiet for 300 ms,
-    // because editors often save in several steps (temp file, rename, write).
-    internal sealed class ConfigWatcher : IDisposable
+    // Watches files that match a pattern in one folder. Calls onChanged once the files have been quiet for 300 ms,
+    // because programs often save in several steps (temp file, rename, write).
+    internal sealed class FileWatcher : IDisposable
     {
         private const Int32 DebounceMs = 300;
 
@@ -14,10 +14,10 @@ namespace Loupedeck.ClaudeRingPlugin
 
         private readonly Timer _timer;
 
-        private ConfigWatcher(String path, Action onChanged)
+        private FileWatcher(String folder, String pattern, Action onChanged)
         {
-            this._timer = new Timer(_ => RunSafely(onChanged), null, Timeout.Infinite, Timeout.Infinite);
-            this._watcher = new FileSystemWatcher(Path.GetDirectoryName(path), Path.GetFileName(path))
+            this._timer = new Timer(_ => RunSafely(folder, onChanged), null, Timeout.Infinite, Timeout.Infinite);
+            this._watcher = new FileSystemWatcher(folder, pattern)
             {
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime,
             };
@@ -25,28 +25,31 @@ namespace Loupedeck.ClaudeRingPlugin
             this._watcher.Created += this.OnChanged;
             this._watcher.Deleted += this.OnChanged;
             this._watcher.Renamed += this.OnChanged;
-            this._watcher.Error += (_, e) => PluginLog.Error(e.GetException(), "Слежение за конфигом прервалось");
+            this._watcher.Error += (_, e) => PluginLog.Error(e.GetException(), $"Слежение за {folder} прервалось");
             this._watcher.EnableRaisingEvents = true;
         }
 
-        // Null when the config folder does not exist or cannot be watched: then the config is read only at start.
-        public static ConfigWatcher Start(String path, Action onChanged)
+        // Watches one file.
+        public static FileWatcher Start(String path, Action onChanged) =>
+            Start(Path.GetDirectoryName(path), Path.GetFileName(path), onChanged);
+
+        // Null when the folder does not exist or cannot be watched: then changes are not seen.
+        public static FileWatcher Start(String folder, String pattern, Action onChanged)
         {
             try
             {
-                var dir = Path.GetDirectoryName(path);
-                if (!Directory.Exists(dir))
+                if (!Directory.Exists(folder))
                 {
-                    PluginLog.Info($"Папки {dir} нет, изменения конфига не отслеживаются");
+                    PluginLog.Info($"Папки {folder} нет, изменения в ней не отслеживаются");
                     return null;
                 }
-                var watcher = new ConfigWatcher(path, onChanged);
-                PluginLog.Info($"Слежу за конфигом {path}");
+                var watcher = new FileWatcher(folder, pattern, onChanged);
+                PluginLog.Info($"Слежу за {Path.Combine(folder, pattern)}");
                 return watcher;
             }
             catch (Exception ex)
             {
-                PluginLog.Error(ex, "Не удалось следить за конфигом");
+                PluginLog.Error(ex, $"Не удалось следить за {folder}");
                 return null;
             }
         }
@@ -70,7 +73,7 @@ namespace Loupedeck.ClaudeRingPlugin
             }
         }
 
-        private static void RunSafely(Action onChanged)
+        private static void RunSafely(String folder, Action onChanged)
         {
             try
             {
@@ -78,7 +81,7 @@ namespace Loupedeck.ClaudeRingPlugin
             }
             catch (Exception ex)
             {
-                PluginLog.Error(ex, "Ошибка при перечитывании конфига");
+                PluginLog.Error(ex, $"Ошибка при обработке изменений в {folder}");
             }
         }
     }

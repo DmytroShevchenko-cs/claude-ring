@@ -177,7 +177,10 @@ built-in id, is skipped and the log says why; the rest of the menu works.
 
 - **Open chats**: reads VS Code `state.vscdb`, key `Anthropic.claude-code`, field
   `panelTabSessions`, through `/usr/bin/sqlite3 -readonly`. The files `~/.claude/ide/*.lock`
-  tell which VS Code windows are alive.
+  tell which VS Code windows are alive. VS Code saves this list with a delay, so the running
+  Claude Code processes in `~/.claude/sessions/<pid>.json` decide which chats are open: a tab
+  without a process is hidden, a new chat shows up before VS Code saves it. The plugin watches
+  that folder and updates the ring when a chat starts or ends.
 - **Chat details**: session `.jsonl` files from `~/.claude` are read incrementally to get
   the custom title, the git branch and the working directory.
 - **Repositories**: found in `repoRoots` by the current branch name that contains the task key.

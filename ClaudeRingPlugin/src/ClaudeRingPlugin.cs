@@ -24,7 +24,10 @@ namespace Loupedeck.ClaudeRingPlugin
 
         private static Launcher _launcher;
 
-        private static ConfigWatcher _configWatcher;
+        private static FileWatcher _configWatcher;
+
+        // Sees Claude Code processes start and end, so the ring lists open chats without waiting for a click.
+        private static FileWatcher _sessionsWatcher;
 
         public ClaudeRingPlugin()
         {
@@ -54,7 +57,8 @@ namespace Loupedeck.ClaudeRingPlugin
                 RingWatcher.Start(settings.ResetOnRingEvent, onClosedByUser: Refresh);
                 lock (ReloadLock)
                 {
-                    _configWatcher = ConfigWatcher.Start(Settings.DefaultPath, ReloadSettings);
+                    _configWatcher = FileWatcher.Start(Settings.DefaultPath, ReloadSettings);
+                    _sessionsWatcher = FileWatcher.Start(ChatSource.LiveSessionsFolder, "*.json", UpdateChats);
                 }
             }
             catch (Exception ex)
@@ -70,6 +74,9 @@ namespace Loupedeck.ClaudeRingPlugin
                 try { _configWatcher?.Dispose(); }
                 catch (Exception ex) { PluginLog.Error(ex, "Не удалось остановить слежение за конфигом"); }
                 _configWatcher = null;
+                try { _sessionsWatcher?.Dispose(); }
+                catch (Exception ex) { PluginLog.Error(ex, "Не удалось остановить слежение за сессиями"); }
+                _sessionsWatcher = null;
             }
 
             try { RingWatcher.Stop(); }
@@ -103,6 +110,33 @@ namespace Loupedeck.ClaudeRingPlugin
             }
         }
 
+        // Called by the sessions watcher on a timer thread. Keeps the open page; redraws only when chats changed.
+        private static void UpdateChats()
+        {
+            try
+            {
+                var menu = Menu;
+                if (menu == null)
+                {
+                    return;
+                }
+                var changed = menu.Update();
+                if (menu.LastLoadError != null)
+                {
+                    PluginLog.Error(menu.LastLoadError, "Не удалось прочитать открытые чаты");
+                }
+                if (changed)
+                {
+                    PluginLog.Info("Список чатов изменился");
+                    SlotsChanged?.Invoke();
+                }
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Error(ex, "Не удалось обновить список чатов");
+            }
+        }
+
         internal static void Execute(MenuAction action)
         {
             try
@@ -131,7 +165,7 @@ namespace Loupedeck.ClaudeRingPlugin
             _ => action.ToString(),
         };
 
-        // Called by ConfigWatcher on a timer thread after the config file changes.
+        // Called by the config watcher on a timer thread after the config file changes.
         // A config with errors is not applied: the previous settings and menu stay.
         private static void ReloadSettings()
         {

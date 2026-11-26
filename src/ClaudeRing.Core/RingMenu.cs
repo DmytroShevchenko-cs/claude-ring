@@ -34,7 +34,13 @@ public sealed class RingMenu(IChatSource source, MenuBuilder builder)
     public Exception? LastLoadError { get; private set; }
 
     // Never throws. Loads outside the lock; if loading fails, the previous chat list stays.
-    public void Reset()
+    public void Reset() => Load(toRoot: true);
+
+    // Reloads chats but keeps the open page, so a background reload never moves the user.
+    // Returns true when the chat list or its labels changed. Never throws.
+    public bool Update() => Load(toRoot: false);
+
+    private bool Load(bool toRoot)
     {
         IReadOnlyList<ChatContext>? loaded = null;
         Exception? error = null;
@@ -49,11 +55,16 @@ public sealed class RingMenu(IChatSource source, MenuBuilder builder)
 
         lock (_lock)
         {
+            var changed = loaded != null && !SameChats(_chats, loaded);
             if (loaded != null) _chats = loaded;
             LastLoadError = error;
-            ToRoot();
+            if (toRoot) ToRoot();
+            return changed;
         }
     }
+
+    private static bool SameChats(IReadOnlyList<ChatContext> a, IReadOnlyList<ChatContext> b) =>
+        a.Select(c => (c.Tab.SessionId, c.Label)).SequenceEqual(b.Select(c => (c.Tab.SessionId, c.Label)));
 
     public IReadOnlyList<SlotView> Render()
     {
@@ -90,7 +101,7 @@ public sealed class RingMenu(IChatSource source, MenuBuilder builder)
         var perPage = PerPage();
         var page = CurrentPage();
         var pageChats = _chats.Skip(page * perPage).Take(perPage)
-            .Select(c => (Slot?)new Slot(c.Label, () => Push(builder.ChatPage(c)))).ToList();
+            .Select(c => (Slot?)new Slot(c.Label.Length > 0 ? c.Label : builder.Strings.NewChat, () => Push(builder.ChatPage(c)))).ToList();
         if (_chats.Count > N)
         {
             while (pageChats.Count < N - 1) pageChats.Add(null);

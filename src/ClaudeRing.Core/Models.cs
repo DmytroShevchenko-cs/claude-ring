@@ -8,6 +8,6 @@ public sealed record RepoRef(string Name, string Path, string Branch, string? We
 
 public sealed record ChatContext(ChatTab Tab, SessionInfo Session, string? TaskKey, IReadOnlyList<RepoRef> Repos)
 {
-    // Short label for a ring bubble: task key first, otherwise the best title.
-    public string Label => TaskKey ?? Session.CustomTitle ?? Tab.Title;
+    // Short label for a ring bubble: task key first, otherwise the best title. Empty when the chat has no title yet.
+    public string Label => TaskKey ?? Session.CustomTitle ?? (Tab.Title.Length > 0 ? Tab.Title : null) ?? Session.AiTitle ?? "";
 }

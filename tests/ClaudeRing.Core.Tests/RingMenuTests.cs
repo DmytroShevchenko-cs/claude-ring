@@ -496,4 +496,62 @@ public class RingMenuTests
 
     [Fact]
     public void Slot_count_comes_from_settings() => Assert.Equal(9, MenuN(9, true, Chat("A-1")).SlotCount);
+
+    private sealed class ChangingSource(params ChatContext[] chats) : IChatSource
+    {
+        public ChatContext[] Chats = chats;
+        public IReadOnlyList<ChatContext> Load() => Chats;
+    }
+
+    [Fact]
+    public void Update_shows_new_chats_at_root_and_reports_change()
+    {
+        var source = new ChangingSource(Chat("A-1"));
+        var menu = Create(source, Config());
+        menu.Reset();
+
+        source.Chats = [source.Chats[0], Chat("A-2")];
+
+        Assert.True(menu.Update());
+        Assert.Equal(["A-1", "A-2"], Labels(menu).Take(2));
+    }
+
+    [Fact]
+    public void Update_with_same_chats_reports_no_change()
+    {
+        var source = new ChangingSource(Chat("A-1"));
+        var menu = Create(source, Config());
+        menu.Reset();
+        Assert.False(menu.Update());
+    }
+
+    [Fact]
+    public void Update_keeps_the_open_submenu()
+    {
+        var source = new ChangingSource(Chat("A-1"));
+        var menu = Create(source, Config());
+        menu.Reset();
+        menu.Click(0);
+
+        source.Chats = [Chat("A-2")];
+        menu.Update();
+
+        Assert.Equal("VS Code", Labels(menu)[0]);
+        menu.Click(7);
+        Assert.Equal("A-2", Labels(menu)[0]);
+    }
+
+    [Fact]
+    public void Chat_without_titles_uses_ai_title()
+    {
+        var chat = new ChatContext(new ChatTab("s", "", null), new SessionInfo(null, "Fix login flow", null, null), null, []);
+        Assert.Equal("Fix login flow", Labels(Menu(chat))[0]);
+    }
+
+    [Fact]
+    public void Chat_without_any_title_shows_new_chat()
+    {
+        var chat = new ChatContext(new ChatTab("s", "", null), new SessionInfo(null, null, null, null), null, []);
+        Assert.Equal("Новый чат", Labels(Menu(chat))[0]);
+    }
 }
